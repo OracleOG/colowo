@@ -9,6 +9,7 @@ withDatabase(async () => {
   await tasks.runMigrations();
   await tasks.seedDemo();
   await tasks.seedDemoLoans();
+  await tasks.seedDemoPayouts();
   await tasks.pool.end();
   console.log("Demo data loaded.");
 }).catch((err) => {

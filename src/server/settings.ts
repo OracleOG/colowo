@@ -3,6 +3,8 @@
  * environment for now; these move to an admin-editable settings table later.
  */
 export const settings = {
+  /** Name printed on statements and reports. */
+  coopName: process.env.COOP_NAME ?? "BDTH Staff Multipurpose Cooperative Society",
   /** Flag an import amount that differs from the member's usual by more than this fraction. */
   importAnomalyThreshold: Number(process.env.IMPORT_ANOMALY_THRESHOLD ?? 0.5),
   /** [CONFIRM] Should deductions for suspended members be held back ("block") or posted ("allow")? */

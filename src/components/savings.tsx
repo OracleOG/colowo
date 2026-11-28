@@ -9,6 +9,7 @@ const TYPE_LABEL: Record<SavingsTxn["type"], string> = {
   adjustment: "Adjustment",
   reversal: "Reversal",
   migrated_opening: "Opening balance (migrated)",
+  dividend: "Earnings payout",
 };
 
 const SOURCE_LABEL: Record<SavingsTxn["source"], string> = {
@@ -39,6 +40,7 @@ export function Passbook({ years }: { years: PassbookYear[] }) {
               {y.withdrawalsKobo !== 0 && (<><dt className="text-slate-500">Withdrawals</dt><dd className="text-right">{formatKobo(y.withdrawalsKobo)}</dd></>)}
               {y.adjustmentsKobo !== 0 && (<><dt className="text-slate-500">Adjustments</dt><dd className="text-right">{formatKobo(y.adjustmentsKobo)}</dd></>)}
               <dt className="text-slate-500">Earnings{y.inProgress ? " (to date)" : ""}</dt><dd className="text-right">{formatKobo(y.earningsKobo)}</dd>
+              {y.declaredPayoutKobo !== null && (<><dt className="text-slate-500">Paid ({Number(y.declaredPercent)}%)</dt><dd className="text-right font-medium text-emerald-700">{formatKobo(y.declaredPayoutKobo)}</dd></>)}
             </dl>
           </li>
         ))}
@@ -68,6 +70,9 @@ export function Passbook({ years }: { years: PassbookYear[] }) {
               <td className="text-right whitespace-nowrap">
                 {formatKobo(y.earningsKobo)}
                 {y.inProgress && <span className="block text-xs text-slate-500">to date</span>}
+                {y.declaredPayoutKobo !== null && (
+                  <span className="block text-xs text-emerald-700">paid {formatKobo(y.declaredPayoutKobo)} ({Number(y.declaredPercent)}%)</span>
+                )}
               </td>
             </tr>
           ))}

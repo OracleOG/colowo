@@ -295,6 +295,7 @@ export const savingsTxnType = pgEnum("savings_txn_type", [
   "adjustment",
   "reversal",
   "migrated_opening",
+  "dividend",
 ]);
 export const txnSource = pgEnum("txn_source", ["import", "manual", "migration", "seed", "payout", "upload"]);
 
@@ -318,6 +319,8 @@ export const savingsTransactions = pgTable(
       .references(() => importRows.id),
     /** "memberId:period" for contributions from bank files — at most one per member per month. */
     importKey: text("import_key").unique(),
+    /** Set when this is an earnings payout credited to savings. */
+    dividendRunId: bigint("dividend_run_id", { mode: "number" }),
     reversesId: bigint("reverses_id", { mode: "number" })
       .unique()
       .references((): AnyPgColumn => savingsTransactions.id),
@@ -331,7 +334,7 @@ export const savingsTransactions = pgTable(
     check("savings_amount_nonzero_chk", sql`amount_kobo <> 0`),
     check(
       "savings_sign_chk",
-      sql`(type <> 'contribution' or amount_kobo > 0) and (type <> 'withdrawal' or amount_kobo < 0)`,
+      sql`(type::text not in ('contribution','dividend') or amount_kobo > 0) and (type <> 'withdrawal' or amount_kobo < 0)`,
     ),
     check("savings_reversal_link_chk", sql`(type = 'reversal') = (reverses_id is not null)`),
     check("savings_import_source_chk", sql`(import_key is null) or (source = 'import' and batch_id is not null)`),
@@ -648,3 +651,56 @@ export type LoanAccount = typeof loanAccounts.$inferSelect;
 export type LoanTxn = typeof loanTransactions.$inferSelect;
 export type RepaymentBatch = typeof repaymentBatches.$inferSelect;
 export type RepaymentRow = typeof repaymentRows.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Yearly earnings payout (the cooperative's "interest" / dividend)     */
+/* ------------------------------------------------------------------ */
+
+export const dividendRunStatus = pgEnum("dividend_run_status", ["draft", "posted", "reversed"]);
+export const dividendMethod = pgEnum("dividend_method", ["pay_out", "credit_savings"]);
+
+/** One year's payout: each member's computed earnings × the payout % the cooperative declares. */
+export const dividendRuns = pgTable(
+  "dividend_runs",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    year: integer("year").notNull(),
+    payoutPercent: numeric("payout_percent", { precision: 6, scale: 3 }).notNull(),
+    method: dividendMethod("method").notNull(),
+    status: dividendRunStatus("status").notNull().default("draft"),
+    memberCount: integer("member_count").notNull().default(0),
+    totalEarningsKobo: bigint("total_earnings_kobo", { mode: "number" }).notNull().default(0),
+    totalPayoutKobo: bigint("total_payout_kobo", { mode: "number" }).notNull().default(0),
+    note: text("note"),
+    createdBy: bigint("created_by", { mode: "number" }).references(() => users.id),
+    postedBy: bigint("posted_by", { mode: "number" }).references(() => users.id),
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+    reversedBy: bigint("reversed_by", { mode: "number" }).references(() => users.id),
+    reversedAt: timestamp("reversed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("dividend_runs_year_posted_uq").on(t.year).where(sql`status = 'posted'`)],
+);
+
+export const dividendLines = pgTable(
+  "dividend_lines",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    runId: bigint("run_id", { mode: "number" })
+      .notNull()
+      .references(() => dividendRuns.id, { onDelete: "cascade" }),
+    memberId: bigint("member_id", { mode: "number" })
+      .notNull()
+      .references(() => members.id),
+    openingKobo: bigint("opening_kobo", { mode: "number" }).notNull(),
+    contributionsKobo: bigint("contributions_kobo", { mode: "number" }).notNull(),
+    closingKobo: bigint("closing_kobo", { mode: "number" }).notNull(),
+    earningsKobo: bigint("earnings_kobo", { mode: "number" }).notNull(),
+    payoutKobo: bigint("payout_kobo", { mode: "number" }).notNull(),
+    savingsTxnId: bigint("savings_txn_id", { mode: "number" }).references(() => savingsTransactions.id),
+  },
+  (t) => [uniqueIndex("dividend_lines_run_member_uq").on(t.runId, t.memberId)],
+);
+
+export type DividendRun = typeof dividendRuns.$inferSelect;
+export type DividendLine = typeof dividendLines.$inferSelect;

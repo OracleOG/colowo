@@ -57,6 +57,13 @@
       "when": 1795877426164,
       "tag": "0007_loans_ledger_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795894568507,
+      "tag": "0008_statements_and_dividends",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@
 import { and, asc, desc, eq, gte, lt, sql, sum } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type DbOrTx } from "@/db";
-import { earningRates, members, savingsTransactions, users, type SavingsTxn } from "@/db/schema";
+import { dividendLines, dividendRuns, earningRates, members, savingsTransactions, users, type SavingsTxn } from "@/db/schema";
 import { computeYearEarnings, type RateTable, type YearEarnings } from "@/lib/earnings";
 import { todayLagos } from "@/lib/format";
 import { isPeriod, makePeriod, periodOf, type Period } from "@/lib/period";
@@ -59,6 +59,11 @@ export type PassbookYear = YearEarnings & {
   contributionsKobo: number;
   withdrawalsKobo: number;
   adjustmentsKobo: number;
+  /** Earnings payouts credited into savings during the year. */
+  dividendsKobo: number;
+  /** The payout declared for this year's earnings, once the cooperative has posted it. */
+  declaredPayoutKobo: number | null;
+  declaredPercent: string | null;
   /** True for the current year: earnings are to date, not final. */
   inProgress: boolean;
 };
@@ -86,6 +91,12 @@ export async function getPassbook(memberId: number, tx: DbOrTx = db): Promise<Pa
   for (const r of rows) movements.set(r.period, (movements.get(r.period) ?? 0) + Number(r.amount));
 
   const rates = await getRates(tx);
+  const declared = await tx
+    .select({ year: dividendRuns.year, payoutKobo: dividendLines.payoutKobo, percent: dividendRuns.payoutPercent })
+    .from(dividendLines)
+    .innerJoin(dividendRuns, eq(dividendRuns.id, dividendLines.runId))
+    .where(and(eq(dividendLines.memberId, memberId), eq(dividendRuns.status, "posted")));
+  const declaredByYear = new Map(declared.map((d) => [d.year, d]));
   const today = periodOf(todayLagos());
   const firstYear = Number(rows[0].period.slice(0, 4));
   const currentYear = Number(today.slice(0, 4));
@@ -105,6 +116,9 @@ export async function getPassbook(memberId: number, tx: DbOrTx = db): Promise<Pa
       contributionsKobo: total(["contribution", "migrated_opening"]),
       withdrawalsKobo: total(["withdrawal"]),
       adjustmentsKobo: total(["adjustment"]),
+      dividendsKobo: total(["dividend"]),
+      declaredPayoutKobo: declaredByYear.get(y)?.payoutKobo ?? null,
+      declaredPercent: declaredByYear.get(y)?.percent ?? null,
       inProgress,
     });
   }

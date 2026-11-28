@@ -90,3 +90,12 @@ export function computeYearEarnings(
     monthsCounted: throughMonth,
   };
 }
+
+/** kobo × percent ("30", "35.5"), exact, rounded half up to the kobo. */
+export function applyPercent(kobo: number, percent: string): number {
+  const m = /^(\d{1,3})(?:\.(\d{1,3}))?$/.exec(percent.trim());
+  if (!m) throw new Error(`Invalid percent: ${percent}`);
+  const milli = BigInt(m[1]) * 1000n + BigInt((m[2] ?? "").padEnd(3, "0")); // thousandths of a percent
+  const denom = 100_000n;
+  return Number((BigInt(kobo) * milli + denom / 2n) / denom);
+}

@@ -217,3 +217,20 @@ export async function writeDemoBankFile(period: string, out: string) {
   writeFileSync(out, buf);
   return file.length;
 }
+
+/** Demo yearly payouts (35% for 2024, 50% for 2025 — as in the cooperative's summary sheet), if none exist. */
+export async function seedDemoPayouts() {
+  const { dividendRuns } = await import("../../src/db/schema");
+  const [{ n }] = await db.select({ n: count() }).from(dividendRuns);
+  if (n > 0) return;
+  const { prepareRun, postRun } = await import("../../src/server/dividends");
+  const { DEFAULT_ROLES } = await import("../../src/lib/permissions");
+  const [adminUser] = await db.select().from(users).where(eq(users.login, "admin@colowo.local"));
+  const admin = { userId: adminUser.id, permissions: new Set(DEFAULT_ROLES.admin.permissions) };
+  const thisYear = Number(new Date().getFullYear());
+  for (const [year, pct] of [[2024, "35"], [2025, "50"]] as const) {
+    if (year >= thisYear) continue;
+    const run = await prepareRun(admin, { year, payoutPercent: pct, method: "pay_out", note: "Demo: as declared in the cooperative's summary sheet" });
+    await postRun(admin, run.id, { count: run.memberCount, totalKobo: run.totalPayoutKobo });
+  }
+}

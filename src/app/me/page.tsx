@@ -61,6 +61,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
               Earnings {current.year} so far: <strong>{formatKobo(current.earningsKobo)}</strong>
             </p>
           )}
+          <Link href="/me/statement" className="btn-secondary mt-3 w-full">Statement (PDF)</Link>
         </section>
         <section className="card">
           <h2 className="text-sm font-medium text-slate-500">Loans owed</h2>

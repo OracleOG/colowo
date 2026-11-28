@@ -50,8 +50,11 @@ the ledger schema, the bank-file import logic, migration plan and data problems 
 4. **Loans** (see [`LOANS.md`](LOANS.md)): phases 1–2 done — schemes, general requests, applications,
    offers, member responses (phone or on their behalf), payout lists (Excel out and back), loan
    ledger, repayments (manual, upload, payroll split), completion, arrears, member loan view.
-5. Interest runs.
-6. Reports + Excel/PDF export.
+5. **Yearly earnings payout — done:** prepare a draft for a finished year at the declared % (paid out,
+   or credited to savings), review, post; reversible as a unit; shown on members' passbook and statements.
+6. **Reports — done:** savings (any period, by member and by month), loans (paid out, repaid, owed,
+   arrears; per scheme), total balances (savings and loans separate, net for records); Excel export.
+   **Member statement — done:** any period, on screen and as PDF (members and staff).
 7. Historical migration from the workbooks.
 8. Hardening, backups, UAT, go-live.
 

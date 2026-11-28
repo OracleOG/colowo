@@ -76,6 +76,7 @@ export default async function MemberPage({
             <section className="card">
               <h2 className="text-sm font-medium text-slate-500">Savings balance</h2>
               <p className="mt-1 text-2xl font-semibold">{formatKobo(balance)}</p>
+              <Link href={`/members/${id}/statement`} className="mt-2 inline-block text-sm text-brand-700 hover:underline">Statement for any period (PDF) →</Link>
               {passbook[0]?.inProgress && (
                 <p className="mt-1 text-sm text-slate-500">
                   Earnings {passbook[0].year} to date: {formatKobo(passbook[0].earningsKobo)}

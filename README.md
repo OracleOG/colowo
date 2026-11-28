@@ -35,6 +35,10 @@ Open **http://localhost:3000**. Stop with **Ctrl+C**.
 month **October 2026** → `demo-files/bank-file-october-2026.xlsx`. It contains a few deliberate
 problems (unknown number, blank amount, duplicate, exited member, unusual amount).
 
+What to try: **Reports** (savings, loans, total balances, Excel), **Earnings payout**
+(2024 and 2025 demo payouts already posted), a member's **Statement (PDF)**, and the
+**Loans** section (payouts, repayments).
+
 Useful commands:
 
 | Command | What it does |

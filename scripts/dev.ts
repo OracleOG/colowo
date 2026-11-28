@@ -34,6 +34,7 @@ async function main() {
     await tasks.seedDemo((s) => console.log(s));
   }
   await tasks.seedDemoLoans();
+  await tasks.seedDemoPayouts();
   const demoFile = path.join("demo-files", "bank-file-october-2026.xlsx");
   if (!existsSync(demoFile)) await tasks.writeDemoBankFile("2026-10", demoFile);
   await tasks.pool.end();
