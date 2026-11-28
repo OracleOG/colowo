@@ -64,6 +64,10 @@ export function MemberForm({ action, initial, submitLabel, readOnly }: Props) {
         {field("phone", "Phone", { type: "tel", placeholder: "0803 123 4567" })}
         {field("email", "Email", { type: "email" })}
         {field("legacyRef", "Old workbook reference (optional)", { placeholder: "e.g. sheet name" })}
+        <div className="sm:col-span-2 border-t border-slate-100 pt-3 text-sm font-medium text-slate-700">Bank account for loan payouts</div>
+        {field("bankName", "Bank", { placeholder: "e.g. First Bank" })}
+        {field("accountNumber", "Account number", { inputMode: "numeric", placeholder: "10 digits" })}
+        <div className="sm:col-span-2">{field("accountName", "Account name")}</div>
         <div className="sm:col-span-2">
           <label className="label" htmlFor="notes">Notes</label>
           <textarea id="notes" name="notes" rows={3} className="input" defaultValue={v.notes ?? ""} disabled={readOnly} />

@@ -13,6 +13,7 @@ import { changeStatusAction, createLoginAction, manualEntryAction, reverseTxnAct
 import { MemberForm } from "../member-form";
 import { LOAN_TYPE_LABEL, LoanStatusBadge } from "@/components/loans";
 import { listApplications } from "@/server/loans/applications";
+import { loansForMember } from "@/server/loans/ledger";
 import { LoginForm, ManualEntryForm, ReverseForm, StatusForm } from "./member-actions";
 
 export default async function MemberPage({
@@ -41,6 +42,7 @@ export default async function MemberPage({
   const canAdjust = user.permissions.has("ledger.adjust");
   const canSeeLoans = user.permissions.has("loan.manage") || user.permissions.has("loan.approve");
   const loanApps = canSeeLoans ? await listApplications({ memberId: id }) : [];
+  const owedByApp = new Map((canSeeLoans ? await loansForMember(id) : []).map((l) => [l.applicationId, l]));
 
   return (
     <>
@@ -92,7 +94,13 @@ export default async function MemberPage({
                       <Link href={`/loans/${app.id}`} className="hover:underline">
                         #{app.id} {schemeName ?? LOAN_TYPE_LABEL[app.loanType]} · {formatKobo(app.requestedKobo)}
                       </Link>
-                      <LoanStatusBadge status={app.status} />
+                      {owedByApp.get(app.id) ? (
+                        <span className="text-xs whitespace-nowrap">
+                          {owedByApp.get(app.id)!.status === "completed" ? "Completed" : `owes ${formatKobo(owedByApp.get(app.id)!.position.owedKobo)}`}
+                        </span>
+                      ) : (
+                        <LoanStatusBadge status={app.status} />
+                      )}
                     </li>
                   ))}
                 </ul>

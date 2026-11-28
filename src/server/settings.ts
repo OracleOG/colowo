@@ -12,6 +12,11 @@ export const settings = {
    * real months — in the sample file YTD is 12× the monthly amount in May.
    */
   importYtdCheck: process.env.IMPORT_YTD_CHECK === "on",
+  /**
+   * [CONFIRM] How a member's single payroll deduction is split: "loan_first" (due loan
+   * instalments first, remainder to savings) or "savings_only".
+   */
+  payrollAllocation: (process.env.PAYROLL_ALLOCATION === "savings_only" ? "savings_only" : "loan_first") as "loan_first" | "savings_only",
   /** Largest bank file accepted. */
   importMaxBytes: 5 * 1024 * 1024,
 };

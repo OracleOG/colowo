@@ -9,6 +9,7 @@ import Link from "next/link";
 import { LOAN_TYPE_LABEL, LoanStatusBadge } from "@/components/loans";
 import { MemberShell } from "@/components/member-shell";
 import { listApplications, listSchemes } from "@/server/loans/applications";
+import { loansForMember } from "@/server/loans/ledger";
 
 export const metadata = { title: "My account" };
 
@@ -30,6 +31,9 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
   const current = passbook.find((y) => y.inProgress);
   const [applications, schemes] = await Promise.all([listApplications({ memberId: member.id }), listSchemes({ openOnly: true })]);
   const needsAnswer = applications.filter(({ app }) => app.status === "offered");
+  const loans = await loansForMember(member.id);
+  const activeLoans = loans.filter((l) => l.status === "active");
+  const pendingApps = applications.filter(({ app }) => app.status !== "disbursed");
 
   return (
     <MemberShell>
@@ -59,18 +63,60 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
           )}
         </section>
         <section className="card">
-          <h2 className="text-sm font-medium text-slate-500">Loans</h2>
-          <p className="mt-1 text-sm text-slate-500">Loan balances appear here once a loan is paid out.</p>
-          <Link href="/me/loans/apply" className="btn-primary mt-3 w-full">Apply for a loan</Link>
+          <h2 className="text-sm font-medium text-slate-500">Loans owed</h2>
+          {activeLoans.length ? (
+            <>
+              <p className="mt-1 text-3xl font-semibold">{formatKobo(activeLoans.reduce((s, l) => s + l.position.owedKobo, 0))}</p>
+              <ul className="mt-2 space-y-1 text-sm">
+                {activeLoans.map((l) => (
+                  <li key={l.id}>
+                    <Link href={`/me/loans/${l.applicationId}`} className="flex justify-between gap-2 hover:underline">
+                      <span>{l.schemeName ?? LOAN_TYPE_LABEL[l.loanType]}</span>
+                      <span>{formatKobo(l.position.owedKobo)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-slate-500">Separate from your savings — nothing is taken from your savings balance.</p>
+            </>
+          ) : (
+            <p className="mt-1 text-sm text-slate-500">No loan being repaid.</p>
+          )}
+          <Link href="/me/loans/apply" className="btn-secondary mt-3 w-full">Apply for a loan</Link>
         </section>
       </div>
 
-      {(applications.length > 0 || schemes.length > 0) && (
+      {loans.length > 0 && (
+        <section className="card mt-4">
+          <h2 className="mb-3 font-semibold">My loans</h2>
+          <ul className="divide-y divide-slate-100">
+            {loans.map((l) => (
+              <li key={l.id}>
+                <Link href={`/me/loans/${l.applicationId}`} className="block py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium">{l.schemeName ?? LOAN_TYPE_LABEL[l.loanType]}</span>
+                    {l.status === "completed" ? <span className="text-sm text-emerald-700">Completed</span> : <span className="text-sm font-semibold">{formatKobo(l.position.owedKobo)} left</span>}
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full bg-brand-600" style={{ width: `${Math.min(100, Math.round((l.position.repaidKobo / l.totalKobo) * 100))}%` }} />
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    Received {formatKobo(l.principalKobo)} · repaid {formatKobo(l.position.repaidKobo)} of {formatKobo(l.totalKobo)}
+                    {l.status === "active" && ` · ${formatKobo(l.instalmentKobo)}/month`}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {(pendingApps.length > 0 || schemes.length > 0) && (
         <section className="card mt-4">
           <h2 className="mb-3 font-semibold">My loan applications</h2>
-          {applications.length ? (
+          {pendingApps.length ? (
             <ul className="divide-y divide-slate-100">
-              {applications.map(({ app, schemeName, offer }) => (
+              {pendingApps.map(({ app, schemeName, offer }) => (
                 <li key={app.id}>
                   <Link href={`/me/loans/${app.id}`} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">

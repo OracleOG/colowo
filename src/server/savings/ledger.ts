@@ -117,7 +117,7 @@ export async function getPassbook(memberId: number, tx: DbOrTx = db): Promise<Pa
 export async function insertImportContributions(
   tx: DbOrTx,
   actor: Actor,
-  lines: { memberId: number; amountKobo: number; importRowId: number }[],
+  lines: { memberId: number; amountKobo: number; importRowId: number }[], // one per row at most
   batch: { id: number; period: Period },
 ) {
   if (!lines.length) return;

@@ -43,6 +43,20 @@
       "when": 1795799686367,
       "tag": "0005_loan_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795877425437,
+      "tag": "0006_loans_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795877426164,
+      "tag": "0007_loans_ledger_integrity",
+      "breakpoints": true
     }
   ]
 }

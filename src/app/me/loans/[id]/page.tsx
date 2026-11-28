@@ -1,7 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { cancelLoanAction, respondAction } from "@/app/loan-actions";
 import { ReasonForm, RespondForm } from "@/components/loan-forms";
-import { LOAN_TYPE_LABEL, LoanStatusBadge, LoanTimeline, OfferTerms } from "@/components/loans";
+import { LOAN_TYPE_LABEL, LoanPositionCard, LoanStatusBadge, LoanTimeline, LoanTxnList, OfferTerms } from "@/components/loans";
+import { getLoanAccountByApplication, listLoanTransactions } from "@/server/loans/ledger";
 import { MemberShell } from "@/components/member-shell";
 import { Alert } from "@/components/ui";
 import { formatKobo } from "@/lib/format";
@@ -25,6 +26,8 @@ export default async function MemberLoanPage({
   const { app, scheme, currentOffer } = d;
   const waitingForMe = app.status === "offered" && currentOffer && !currentOffer.response;
   const rejected = d.events.find((e) => e.e.kind === "rejected");
+  const account = app.status === "disbursed" ? await getLoanAccountByApplication(app.id) : null;
+  const txns = account ? await listLoanTransactions(account.id) : [];
 
   return (
     <MemberShell back={{ href: "/me", label: "My account" }}>
@@ -44,7 +47,15 @@ export default async function MemberLoanPage({
         <div className="mb-4"><Alert>Not approved: {rejected.e.note}</Alert></div>
       )}
 
-      {currentOffer && (
+      {account && (
+        <section className="card mb-4">
+          <LoanPositionCard account={account} position={account.position} />
+          <h2 className="mt-5 mb-1 font-semibold">Repayment history</h2>
+          <LoanTxnList txns={txns} />
+        </section>
+      )}
+
+      {currentOffer && !account && (
         <section className="card mb-4">
           <h2 className="mb-2 font-semibold">
             {waitingForMe ? "Your offer" : currentOffer.response === "accepted" ? "Agreed terms" : "Last offer"}

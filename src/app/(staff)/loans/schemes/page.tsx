@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createSchemeAction, schemeStatusAction } from "@/app/loan-actions";
 import { SchemeForm } from "@/components/loan-forms";
 import { LOAN_TYPE_LABEL } from "@/components/loans";
+import { LoansNav } from "@/components/loans-nav";
 import { PageHeader } from "@/components/ui";
 import { formatDate, formatKobo, todayLagos } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
@@ -20,8 +21,8 @@ export default async function SchemesPage() {
       <PageHeader
         title="Loan schemes"
         subtitle="Loans the cooperative advertises when money is available. Members can also make general requests without a scheme."
-        actions={<Link href="/loans" className="btn-secondary">Back to loans</Link>}
       />
+      <LoansNav current="/loans/schemes" />
       <div className="grid gap-4 md:grid-cols-2">
         {schemes.map((s) => (
           <section key={s.id} className="card">
@@ -46,6 +47,7 @@ export default async function SchemesPage() {
               </dd>
               <dt className="text-slate-500">Applications</dt><dd>{s.applications}</dd>
             </dl>
+            <Link href={`/loans/accounts?scheme=${s.id}&status=all`} className="mt-3 inline-block text-sm text-brand-700 hover:underline">Who got this loan →</Link>
             {canManage && (
               <form action={schemeStatusAction.bind(null, s.id, s.status === "open" ? "closed" : "open")} className="mt-3">
                 <button className="btn-secondary text-xs">{s.status === "open" ? "Close scheme" : "Reopen scheme"}</button>

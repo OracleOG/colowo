@@ -1,5 +1,6 @@
 import type { ImportBatch, ImportRow } from "@/db/schema";
 import { describeCode } from "@/lib/import-codes";
+import { formatKobo } from "@/lib/format";
 
 export function BatchStatusBadge({ status }: { status: ImportBatch["status"] }) {
   const style = {
@@ -12,7 +13,19 @@ export function BatchStatusBadge({ status }: { status: ImportBatch["status"] }) 
 }
 
 export function RowOutcome({ row }: { row: ImportRow }) {
-  if (row.postedAt) return <span className="text-emerald-700">Posted</span>;
+  if (row.postedAt) {
+    const split = row.allocation?.filter((a) => a.ledger === "loan");
+    return (
+      <span className="text-emerald-700">
+        Posted
+        {split?.length ? (
+          <span className="block text-xs text-slate-500">
+            {row.allocation!.map((a) => (a.ledger === "loan" ? `loan #${a.loanId} ${formatKobo(a.amountKobo)}` : `savings ${formatKobo(a.amountKobo)}`)).join(" · ")}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   if (row.resolution === "skipped") return <span className="text-slate-500">Skipped{row.note ? ` — ${row.note}` : ""}</span>;
   if (row.status === "error") {
     return (

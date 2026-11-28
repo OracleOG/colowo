@@ -16,6 +16,8 @@ const SOURCE_LABEL: Record<SavingsTxn["source"], string> = {
   manual: "Manual",
   migration: "Migration",
   seed: "Demo data",
+  payout: "Loan payout",
+  upload: "Uploaded sheet",
 };
 
 /** Yearly summary in the familiar passbook shape. */

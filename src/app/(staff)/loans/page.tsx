@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LOAN_TYPE_LABEL, LoanStatusBadge } from "@/components/loans";
+import { LoansNav } from "@/components/loans-nav";
 import { PageHeader } from "@/components/ui";
 import { formatDateTime, formatKobo } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
@@ -28,13 +29,14 @@ export default async function LoansPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Loans"
         subtitle="Applications from members, or made by staff on a member's behalf."
-        actions={
-          <>
-            <Link href="/loans/schemes" className="btn-secondary">Loan schemes</Link>
-            {user.permissions.has("loan.manage") && <Link href="/members" className="btn-primary">Apply for a member</Link>}
-          </>
-        }
+        actions={user.permissions.has("loan.manage") && <Link href="/members" className="btn-primary">Apply for a member</Link>}
       />
+      <LoansNav current="/loans" />
+      {queue === "accepted" && counts.accepted > 0 && user.permissions.has("loan.manage") && (
+        <p className="mb-3 text-sm">
+          These loans are agreed but not paid yet. <Link href="/loans/payouts" className="text-brand-700 underline">Make a payout list →</Link>
+        </p>
+      )}
       <nav className="flex flex-wrap gap-1 border-b border-slate-200">
         {QUEUES.map((q) => (
           <Link

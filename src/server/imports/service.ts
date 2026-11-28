@@ -11,11 +11,13 @@ import { createHash } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { db, type DbOrTx } from "@/db";
 import { importBatches, importRows, members, savingsTransactions, storedFiles, users, type ImportRow } from "@/db/schema";
+import { todayLagos } from "@/lib/format";
 import { parseAmountToKobo } from "@/lib/money";
 import { normalizeEmployeeNo } from "@/lib/normalize";
 import { formatPeriod, isPeriod, makePeriod, periodParts, type Period } from "@/lib/period";
 import { writeAudit, type Actor } from "../audit";
 import { DomainError, isUniqueViolation } from "../errors";
+import { dueLoansByMember, membersWithPayrollLoanRepayment, postRepayment } from "../loans/ledger";
 import { insertImportContributions } from "../savings/ledger";
 import { settings } from "../settings";
 import { allocateDeduction } from "./allocation";
@@ -196,10 +198,11 @@ async function buildContext(tx: DbOrTx, period: Period) {
     postedThisYearKobo = new Map(rows.map((r) => [r.memberId, Number(r.total)]));
   }
 
+  const loanPosted = await membersWithPayrollLoanRepayment(tx, period);
   return {
     byEmployeeNo,
     byVerificationNo,
-    alreadyPosted: new Set(posted.map((p) => p.memberId)),
+    alreadyPosted: new Set([...posted.map((p) => p.memberId), ...loanPosted]),
     baselineKobo,
     postedThisYearKobo,
     anomalyThreshold: settings.importAnomalyThreshold,
@@ -333,16 +336,28 @@ async function lockPeriod(tx: DbOrTx, period: Period) {
 }
 
 async function postRows(tx: DbOrTx, actor: Actor, batch: { id: number; period: Period }, rows: ImportRow[]) {
-  const lines = rows.flatMap((r) =>
-    allocateDeduction(r.amountKobo!).map((a) => ({ memberId: r.memberId!, amountKobo: a.amountKobo, importRowId: r.id })),
-  );
-  await insertImportContributions(tx, actor, lines, batch);
-  if (rows.length) {
-    await tx
-      .update(importRows)
-      .set({ postedAt: new Date() })
-      .where(inArray(importRows.id, rows.map((r) => r.id)));
+  const due = await dueLoansByMember(tx, batch.period, rows.map((r) => r.memberId!));
+  const savingsLines: { memberId: number; amountKobo: number; importRowId: number }[] = [];
+  for (const r of rows) {
+    const parts = allocateDeduction(r.amountKobo!, due.get(r.memberId!) ?? []);
+    for (const p of parts) {
+      if (p.ledger === "savings") savingsLines.push({ memberId: r.memberId!, amountKobo: p.amountKobo, importRowId: r.id });
+      else {
+        await postRepayment(tx, actor, {
+          loanId: p.loanId,
+          amountKobo: p.amountKobo,
+          period: batch.period,
+          txnDate: todayLagos(),
+          source: "import",
+          importKey: `${p.loanId}:${batch.period}`,
+          importBatchId: batch.id,
+          importRowId: r.id,
+        });
+      }
+    }
+    await tx.update(importRows).set({ postedAt: new Date(), allocation: parts }).where(eq(importRows.id, r.id));
   }
+  await insertImportContributions(tx, actor, savingsLines, batch);
   return { count: rows.length, totalKobo: rows.reduce((s, r) => s + r.amountKobo!, 0) };
 }
 

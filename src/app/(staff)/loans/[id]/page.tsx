@@ -2,9 +2,13 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cancelLoanAction, offerAction, rejectAction, respondAction } from "@/app/loan-actions";
 import { OfferForm, ReasonForm, RespondForm } from "@/components/loan-forms";
-import { LOAN_TYPE_LABEL, LoanStatusBadge, LoanTimeline, OfferTerms } from "@/components/loans";
+import { LOAN_TYPE_LABEL, LoanPositionCard, LoanStatusBadge, LoanTimeline, LoanTxnList, OfferTerms } from "@/components/loans";
+import { getLoanAccountByApplication, listLoanTransactions } from "@/server/loans/ledger";
+import { periodOf } from "@/lib/period";
+import { manualRepaymentAction, reverseLoanTxnAction } from "../actions";
+import { ManualRepaymentForm, ReverseLoanTxnForm } from "../forms";
 import { PageHeader, StatusBadge } from "@/components/ui";
-import { formatDate, formatKobo } from "@/lib/format";
+import { formatDate, formatKobo, todayLagos } from "@/lib/format";
 import { requireUser } from "@/server/auth/session";
 import { OPEN_STATUSES, defaultFirstRepayment, eligibilitySnapshot, getApplicationDetail } from "@/server/loans/applications";
 
@@ -24,6 +28,9 @@ export default async function LoanApplicationPage({ params }: { params: Promise<
   const ownApplication = user.memberId === member.id;
   const canDecide = canApprove && !ownApplication && ["submitted", "adjustment_requested", "offered"].includes(app.status);
   const lastAdjustment = d.events.find((e) => e.e.kind === "adjustment_requested");
+  const account = app.status === "disbursed" ? await getLoanAccountByApplication(app.id) : null;
+  const txns = account ? await listLoanTransactions(account.id) : [];
+  const canReverse = user.permissions.has("ledger.adjust");
 
   return (
     <>
@@ -54,6 +61,34 @@ export default async function LoanApplicationPage({ params }: { params: Promise<
               </p>
             )}
           </section>
+
+          {account && (
+            <section className="card">
+              <h2 className="mb-3 font-semibold">Loan {account.status === "completed" ? "(completed)" : "being repaid"}</h2>
+              <LoanPositionCard account={account} position={account.position} />
+              <h3 className="mt-5 mb-1 text-sm font-semibold">Transactions</h3>
+              <LoanTxnList
+                txns={txns}
+                staff
+                renderAction={
+                  canReverse
+                    ? (t) => (t.type === "repayment" && !t.reversedById ? <ReverseLoanTxnForm action={reverseLoanTxnAction.bind(null, app.id, t.id)} /> : null)
+                    : undefined
+                }
+              />
+              {canManage && account.status === "active" && (
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <h3 className="mb-3 text-sm font-semibold">Record a repayment (cash / transfer)</h3>
+                  <ManualRepaymentForm
+                    action={manualRepaymentAction.bind(null, app.id, account.id)}
+                    defaultPeriod={periodOf(todayLagos())}
+                    today={todayLagos()}
+                    instalmentNaira={String(account.position.nextInstalmentKobo / 100)}
+                  />
+                </div>
+              )}
+            </section>
+          )}
 
           {currentOffer && (
             <section className="card">
@@ -130,7 +165,20 @@ export default async function LoanApplicationPage({ params }: { params: Promise<
             ) : (
               <p className="text-sm text-slate-500">None.</p>
             )}
-            <p className="mt-3 text-xs text-slate-400">Active loan balances appear here once payouts are recorded.</p>
+            <h3 className="mt-4 mb-1 text-sm font-semibold">Loans being repaid</h3>
+            {elig.activeLoans.length ? (
+              <ul className="space-y-1 text-sm">
+                {elig.activeLoans.map((l) => (
+                  <li key={l.id} className="flex justify-between gap-2">
+                    <Link href={`/loans/${l.applicationId}`} className="hover:underline">{l.schemeName ?? LOAN_TYPE_LABEL[l.loanType]}</Link>
+                    <span className={l.position.arrearsKobo ? "text-red-700" : ""}>owes {formatKobo(l.position.owedKobo)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">None.</p>
+            )}
+            <p className="mt-2 text-xs text-slate-500">{elig.completedLoans} loan{elig.completedLoans === 1 ? "" : "s"} fully repaid before.</p>
           </section>
         </aside>
       </div>

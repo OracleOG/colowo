@@ -41,6 +41,12 @@ export async function seedDemoLoans() {
     opensOn: todayLagos(),
   });
   const people = await db.select().from(members).where(eq(members.status, "active")).orderBy(members.id).limit(8);
+  // Payout lists need bank details.
+  for (const p of people) {
+    if (!p.accountNumber) {
+      await db.update(members).set({ bankName: "First Bank", accountNumber: `30${String(p.id).padStart(8, "0")}`, accountName: p.fullName }).where(eq(members.id, p.id));
+    }
+  }
   const next = addMonths(todayLagos().slice(0, 7), 1);
   // CLW00001 (the demo member login) gets an offer to answer on their phone.
   const a1 = await applyForLoan(officer, { memberId: people[0].id, loanType: "regular", requestedKobo: 200_000_00, purpose: "School fees" });
@@ -53,6 +59,22 @@ export async function seedDemoLoans() {
   const a5 = await applyForLoan(officer, { memberId: people[4].id, loanType: "regular", requestedKobo: 250_000_00, purpose: "Medical bills" });
   await makeOffer(approver, a5.id, { amountKobo: 150_000_00, ratePercent: "10", tenureMonths: 10, firstRepaymentPeriod: next });
   await respondToOffer(officer, a5.id, { response: "adjustment_requested", note: "Member asks for ₦200,000 over 12 months" });
+
+  // One loan already paid out and being repaid, so the loan pages have something to show.
+  const { createPayoutBatch, setPayoutRow, commitPayoutBatch, getPayoutBatch } = await import("../../src/server/loans/payouts");
+  const { recordManualRepayment, getLoanAccountByApplication } = await import("../../src/server/loans/ledger");
+  const thisMonth = todayLagos().slice(0, 7);
+  const a6 = await applyForLoan(officer, { memberId: people[5].id, loanType: "commodity", requestedKobo: 60_000_00, purpose: "Foodstuff (commodity)" });
+  await makeOffer(approver, a6.id, { amountKobo: 60_000_00, ratePercent: "5", tenureMonths: 6, firstRepaymentPeriod: thisMonth });
+  await respondToOffer(officer, a6.id, { response: "accepted" });
+  const staffActor = { userId: officerUser.id };
+  const batch = await createPayoutBatch(staffActor, { name: "Demo payout (already paid)" });
+  const rows = (await getPayoutBatch(batch.id))!.rows;
+  const row = rows.find((r) => r.app.id === a6.id)!;
+  await setPayoutRow(staffActor, row.row.id, { amount: "60000", paidOn: todayLagos(), reference: "DEMO-TRF-001" });
+  await commitPayoutBatch(staffActor, batch.id, { count: 1, totalKobo: 60_000_00 });
+  const acct = (await getLoanAccountByApplication(a6.id))!;
+  await recordManualRepayment(staffActor, { loanId: acct.id, amountKobo: 10_500_00, period: thisMonth, reference: "Cash receipt 0451" });
 }
 
 export async function runMigrations() {
@@ -126,6 +148,12 @@ export async function seedDemo(log: (s: string) => void = console.log) {
         phone: `0${faker.helpers.arrayElement(["803", "806", "813", "816", "703", "706", "810", "905", "802", "808"])}${faker.string.numeric(7)}`,
         email: faker.datatype.boolean(0.6) ? faker.internet.email().toLowerCase() : null,
         dateJoined: joined,
+        ...(faker.datatype.boolean(0.85)
+          ? {
+              bankName: faker.helpers.arrayElement(["First Bank", "Zenith Bank", "GTBank", "Access Bank", "UBA", "Jaiz Bank", "Fidelity Bank"]),
+              accountNumber: faker.string.numeric(10),
+            }
+          : {}),
       },
       { allowDuplicate: true },
     );

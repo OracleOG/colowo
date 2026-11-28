@@ -62,6 +62,10 @@ export const members = pgTable(
     verificationNo: text("verification_no"),
     /** Personnel file number used in the old general deduction record (e.g. SP/956). */
     fileNo: text("file_no"),
+    /** Where loan payouts are sent. [CONFIRM payouts go to bank accounts] */
+    bankName: text("bank_name"),
+    accountNumber: text("account_number"),
+    accountName: text("account_name"),
     fullName: text("full_name").notNull(),
     phone: text("phone"),
     email: text("email"),
@@ -269,6 +273,8 @@ export const importRows = pgTable(
     message: text("message"),
     resolution: importRowResolution("resolution").notNull().default("none"),
     resolvedBy: bigint("resolved_by", { mode: "number" }).references(() => users.id),
+    /** How the amount was split when posted, e.g. [{ledger:"loan",loanId:3,amountKobo:1100000},{ledger:"savings",amountKobo:400000}]. */
+    allocation: jsonb("allocation").$type<{ ledger: "savings" | "loan"; loanId?: number; amountKobo: number }[]>(),
     note: text("note"),
     postedAt: timestamp("posted_at", { withTimezone: true }),
     ...timestamps,
@@ -290,7 +296,7 @@ export const savingsTxnType = pgEnum("savings_txn_type", [
   "reversal",
   "migrated_opening",
 ]);
-export const txnSource = pgEnum("txn_source", ["import", "manual", "migration", "seed"]);
+export const txnSource = pgEnum("txn_source", ["import", "manual", "migration", "seed", "payout", "upload"]);
 
 export const savingsTransactions = pgTable(
   "savings_transactions",
@@ -466,3 +472,179 @@ export const loanEvents = pgTable(
 export type LoanScheme = typeof loanSchemes.$inferSelect;
 export type LoanApplication = typeof loanApplications.$inferSelect;
 export type LoanOffer = typeof loanOffers.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Loans — payouts, loan accounts, loan ledger, repayment uploads       */
+/* ------------------------------------------------------------------ */
+
+export const payoutBatchStatus = pgEnum("payout_batch_status", ["open", "committed", "cancelled"]);
+export const payoutRowStatus = pgEnum("payout_row_status", ["unpaid", "ready", "error", "paid"]);
+
+/** A list of accepted loans to pay out, exported to Excel and uploaded back once paid. */
+export const payoutBatches = pgTable("payout_batches", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  name: text("name").notNull(),
+  schemeId: bigint("scheme_id", { mode: "number" }).references(() => loanSchemes.id),
+  status: payoutBatchStatus("status").notNull().default("open"),
+  uploadedFileId: bigint("uploaded_file_id", { mode: "number" }).references(() => storedFiles.id),
+  createdBy: bigint("created_by", { mode: "number" }).references(() => users.id),
+  committedBy: bigint("committed_by", { mode: "number" }).references(() => users.id),
+  committedAt: timestamp("committed_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export const payoutRows = pgTable(
+  "payout_rows",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    batchId: bigint("batch_id", { mode: "number" })
+      .notNull()
+      .references(() => payoutBatches.id),
+    applicationId: bigint("application_id", { mode: "number" })
+      .notNull()
+      .references(() => loanApplications.id),
+    offerId: bigint("offer_id", { mode: "number" })
+      .notNull()
+      .references(() => loanOffers.id),
+    approvedKobo: bigint("approved_kobo", { mode: "number" }).notNull(),
+    amountPaidKobo: bigint("amount_paid_kobo", { mode: "number" }),
+    paidOn: date("paid_on", { mode: "string" }),
+    reference: text("reference"),
+    status: payoutRowStatus("status").notNull().default("unpaid"),
+    message: text("message"),
+    ...timestamps,
+  },
+  (t) => [index("payout_rows_batch_idx").on(t.batchId), index("payout_rows_app_idx").on(t.applicationId)],
+);
+
+export const loanAccountStatus = pgEnum("loan_account_status", ["active", "completed", "written_off"]);
+
+/** A loan that has been paid out and is being repaid. */
+export const loanAccounts = pgTable(
+  "loan_accounts",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    memberId: bigint("member_id", { mode: "number" })
+      .notNull()
+      .references(() => members.id),
+    applicationId: bigint("application_id", { mode: "number" })
+      .notNull()
+      .unique()
+      .references(() => loanApplications.id),
+    offerId: bigint("offer_id", { mode: "number" })
+      .notNull()
+      .references(() => loanOffers.id),
+    loanType: loanType("loan_type").notNull(),
+    schemeId: bigint("scheme_id", { mode: "number" }).references(() => loanSchemes.id),
+    principalKobo: bigint("principal_kobo", { mode: "number" }).notNull(),
+    interestKobo: bigint("interest_kobo", { mode: "number" }).notNull(),
+    totalKobo: bigint("total_kobo", { mode: "number" }).notNull(),
+    instalmentKobo: bigint("instalment_kobo", { mode: "number" }).notNull(),
+    tenureMonths: integer("tenure_months").notNull(),
+    firstRepaymentPeriod: period("first_repayment_period").notNull(),
+    disbursedOn: date("disbursed_on", { mode: "string" }).notNull(),
+    payoutRowId: bigint("payout_row_id", { mode: "number" }).references(() => payoutRows.id),
+    status: loanAccountStatus("status").notNull().default("active"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("loan_accounts_member_idx").on(t.memberId), index("loan_accounts_status_idx").on(t.status)],
+);
+
+export const loanTxnType = pgEnum("loan_txn_type", ["disbursement", "interest", "repayment", "adjustment", "reversal", "migrated_opening"]);
+
+/** Loan ledger — append-only. Balance owed = sum(amount): disbursement/interest positive, repayments negative. */
+export const loanTransactions = pgTable(
+  "loan_transactions",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    loanId: bigint("loan_id", { mode: "number" })
+      .notNull()
+      .references(() => loanAccounts.id),
+    memberId: bigint("member_id", { mode: "number" })
+      .notNull()
+      .references(() => members.id),
+    /** Month the repayment is for. */
+    period: period("period").notNull(),
+    txnDate: date("txn_date", { mode: "string" }).notNull(),
+    type: loanTxnType("type").notNull(),
+    amountKobo: bigint("amount_kobo", { mode: "number" }).notNull(),
+    source: txnSource("source").notNull(),
+    importBatchId: bigint("import_batch_id", { mode: "number" }).references(() => importBatches.id),
+    importRowId: bigint("import_row_id", { mode: "number" }).references(() => importRows.id),
+    payoutRowId: bigint("payout_row_id", { mode: "number" }).references(() => payoutRows.id),
+    uploadRowId: bigint("upload_row_id", { mode: "number" }),
+    /** "loanId:period" for payroll repayments — at most one per loan per month from payroll. */
+    importKey: text("import_key").unique(),
+    reversesId: bigint("reverses_id", { mode: "number" })
+      .unique()
+      .references((): AnyPgColumn => loanTransactions.id),
+    reference: text("reference"),
+    narration: text("narration"),
+    createdBy: bigint("created_by", { mode: "number" }).references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    periodCheck("loan_txn_period_chk", "period"),
+    index("loan_txn_loan_idx").on(t.loanId, t.period),
+    index("loan_txn_member_idx").on(t.memberId),
+    check("loan_txn_nonzero_chk", sql`amount_kobo <> 0`),
+    check(
+      "loan_txn_sign_chk",
+      sql`(type not in ('disbursement','interest') or amount_kobo > 0) and (type <> 'repayment' or amount_kobo < 0)`,
+    ),
+    check("loan_txn_reversal_link_chk", sql`(type = 'reversal') = (reverses_id is not null)`),
+  ],
+);
+
+export const repaymentBatchStatus = pgEnum("repayment_batch_status", ["in_review", "committed", "cancelled"]);
+
+/** An uploaded sheet of loan repayments made outside payroll (cash, transfers) or a separate bank loan file. */
+export const repaymentBatches = pgTable(
+  "repayment_batches",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    fileId: bigint("file_id", { mode: "number" })
+      .notNull()
+      .references(() => storedFiles.id),
+    fileName: text("file_name").notNull(),
+    fileHash: text("file_hash").notNull(),
+    status: repaymentBatchStatus("status").notNull().default("in_review"),
+    uploadedBy: bigint("uploaded_by", { mode: "number" }).references(() => users.id),
+    committedBy: bigint("committed_by", { mode: "number" }).references(() => users.id),
+    committedAt: timestamp("committed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("repayment_batches_hash_committed_uq").on(t.fileHash).where(sql`status = 'committed'`)],
+);
+
+export const repaymentRows = pgTable(
+  "repayment_rows",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    batchId: bigint("batch_id", { mode: "number" })
+      .notNull()
+      .references(() => repaymentBatches.id),
+    rowNumber: integer("row_number").notNull(),
+    raw: jsonb("raw").notNull(),
+    memberRef: text("member_ref"),
+    loanRef: text("loan_ref"),
+    amountKobo: bigint("amount_kobo", { mode: "number" }),
+    period: text("period"),
+    paidOn: date("paid_on", { mode: "string" }),
+    reference: text("reference"),
+    memberId: bigint("member_id", { mode: "number" }).references(() => members.id),
+    loanId: bigint("loan_id", { mode: "number" }).references(() => loanAccounts.id),
+    status: importRowStatus("status").notNull(),
+    message: text("message"),
+    postedAt: timestamp("posted_at", { withTimezone: true }),
+  },
+  (t) => [index("repayment_rows_batch_idx").on(t.batchId)],
+);
+
+export type PayoutBatch = typeof payoutBatches.$inferSelect;
+export type PayoutRow = typeof payoutRows.$inferSelect;
+export type LoanAccount = typeof loanAccounts.$inferSelect;
+export type LoanTxn = typeof loanTransactions.$inferSelect;
+export type RepaymentBatch = typeof repaymentBatches.$inferSelect;
+export type RepaymentRow = typeof repaymentRows.$inferSelect;

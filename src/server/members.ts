@@ -29,6 +29,9 @@ export const memberInputSchema = z.object({
   employeeNo: optionalText(50).transform(normalizeEmployeeNo),
   verificationNo: optionalText(50).transform(normalizeEmployeeNo),
   fileNo: optionalText(50),
+  bankName: optionalText(100),
+  accountNumber: optionalText(20).refine((v) => v === null || /^\d{10}$/.test(v), "Account number must be 10 digits (NUBAN)."),
+  accountName: optionalText(200),
   phone: optionalText(30).transform((v, ctx) => {
     const p = normalizePhone(v);
     if (p === undefined) {

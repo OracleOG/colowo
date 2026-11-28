@@ -30,6 +30,7 @@ import type { Permission } from "@/lib/permissions";
 import { writeAudit, type Actor } from "../audit";
 import { DomainError } from "../errors";
 import { getSavingsBalance } from "../savings/ledger";
+import { loansForMember } from "./ledger";
 
 export type LoanActor = Actor & { memberId: number | null; permissions: Set<Permission> };
 
@@ -452,12 +453,15 @@ export async function eligibilitySnapshot(memberId: number, excludeApplicationId
   const joined = new Date(`${member.dateJoined}T00:00:00Z`);
   const now = new Date(`${todayLagos()}T00:00:00Z`);
   const monthsOfMembership = (now.getUTCFullYear() - joined.getUTCFullYear()) * 12 + (now.getUTCMonth() - joined.getUTCMonth());
+  const loans = await loansForMember(memberId);
   return {
     savingsKobo,
     monthsOfMembership,
     memberStatus: member.status,
-    otherApplications: others.filter((o) => o.id !== excludeApplicationId),
-    // Active loan balances arrive with the payout phase.
+    otherApplications: others.filter((o) => o.id !== excludeApplicationId && o.status !== "disbursed"),
+    activeLoans: loans.filter((l) => l.status === "active"),
+    completedLoans: loans.filter((l) => l.status === "completed").length,
+    owedKobo: loans.filter((l) => l.status === "active").reduce((s, l) => s + l.position.owedKobo, 0),
   };
 }
 

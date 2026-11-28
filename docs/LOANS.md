@@ -162,9 +162,12 @@ members             + bank_name, account_number, account_name   (for payout list
 
 1. ✅ Schemes, applications, offers, member accept/decline/adjust/cancel — on phone and desktop;
    staff can do every member step on the member's behalf.
-2. Payout list export → upload → commit; loan accounts and ledger.
-3. Repayments: manual, repayment upload, payroll allocation; completion and arrears.
-4. Member loan view, scheme/loan reports; savings statement for any period (PDF).
+2. ✅ Payout list export → upload (or mark paid on screen) → commit; loan accounts and append-only loan ledger.
+3. ✅ Repayments: manual (amount + month, several per month), repayment upload from a template,
+   payroll allocation (loan instalment first, remainder to savings); overpayment refused;
+   automatic completion (and reopening after a reversal); arrears shown.
+4. ✅ Member loan view (balance, progress, repayment history). Still to do: loan/savings reports,
+   savings statement for any period (PDF), Excel export of the loans list.
 
 ## 9. Decisions needed from the cooperative
 

@@ -14,6 +14,7 @@ import ExcelJS from "exceljs";
 import { parseAmountToKobo } from "@/lib/money";
 import { normalizeEmployeeNo } from "@/lib/normalize";
 import { parsePeriodLabel, type Period } from "@/lib/period";
+import { cellAmount, cellText } from "../excel";
 
 export const FORMAT_ID = "kaduna_payroll_v1";
 
@@ -56,29 +57,6 @@ export type ParsedFile = {
 };
 
 export class FileFormatError extends Error {}
-
-/** Cell → trimmed text with non-breaking spaces normalised; null if empty. */
-function cellText(v: ExcelJS.CellValue): string | null {
-  if (v === null || v === undefined) return null;
-  let s: string;
-  if (typeof v === "object") {
-    if (v instanceof Date) s = v.toISOString().slice(0, 10);
-    else if ("richText" in v) s = v.richText.map((r) => r.text).join("");
-    else if ("result" in v) return cellText((v as ExcelJS.CellFormulaValue).result as ExcelJS.CellValue);
-    else if ("text" in v) s = String((v as ExcelJS.CellHyperlinkValue).text);
-    else if ("error" in v) s = String((v as ExcelJS.CellErrorValue).error);
-    else s = String(v);
-  } else s = String(v);
-  s = s.replace(/ /g, " ").replace(/\s+/g, " ").trim();
-  return s === "" ? null : s;
-}
-
-/** Numeric cells stay numbers (so 5000 isn't re-parsed from text). */
-function cellAmount(v: ExcelJS.CellValue): string | number | null {
-  if (typeof v === "number") return v;
-  if (v && typeof v === "object" && "result" in v && typeof v.result === "number") return v.result;
-  return cellText(v);
-}
 
 const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ").trim();
 
