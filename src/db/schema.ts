@@ -704,3 +704,41 @@ export const dividendLines = pgTable(
 
 export type DividendRun = typeof dividendRuns.$inferSelect;
 export type DividendLine = typeof dividendLines.$inferSelect;
+
+/* ------------------------------------------------------------------ */
+/* Bulk member upload                                                   */
+/* ------------------------------------------------------------------ */
+
+export const memberImportBatches = pgTable("member_import_batches", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  fileId: bigint("file_id", { mode: "number" })
+    .notNull()
+    .references(() => storedFiles.id),
+  fileName: text("file_name").notNull(),
+  status: repaymentBatchStatus("status").notNull().default("in_review"),
+  createdCount: integer("created_count").notNull().default(0),
+  uploadedBy: bigint("uploaded_by", { mode: "number" }).references(() => users.id),
+  committedBy: bigint("committed_by", { mode: "number" }).references(() => users.id),
+  committedAt: timestamp("committed_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+export const memberImportRows = pgTable(
+  "member_import_rows",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    batchId: bigint("batch_id", { mode: "number" })
+      .notNull()
+      .references(() => memberImportBatches.id),
+    rowNumber: integer("row_number").notNull(),
+    /** The member details as read from the sheet (MemberInput shape). */
+    values: jsonb("values").$type<Record<string, string | null>>().notNull(),
+    status: importRowStatus("status").notNull(),
+    message: text("message"),
+    memberId: bigint("member_id", { mode: "number" }).references(() => members.id),
+  },
+  (t) => [index("member_import_rows_batch_idx").on(t.batchId)],
+);
+
+export type MemberImportBatch = typeof memberImportBatches.$inferSelect;
+export type MemberImportRow = typeof memberImportRows.$inferSelect;

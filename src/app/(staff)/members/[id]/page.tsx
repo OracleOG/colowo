@@ -5,7 +5,7 @@ import { Alert, PageHeader, StatusBadge } from "@/components/ui";
 import { formatDate, formatKobo, todayLagos } from "@/lib/format";
 import { listAudit } from "@/server/audit-queries";
 import { requirePermission } from "@/server/auth/session";
-import { memberHasLogin } from "@/server/auth/users";
+import { getUserByMember, memberHasLogin } from "@/server/auth/users";
 import { getMember } from "@/server/members";
 import { Passbook, TransactionList } from "@/components/savings";
 import { getPassbook, getSavingsBalance, listSavingsTransactions } from "@/server/savings/ledger";
@@ -40,6 +40,7 @@ export default async function MemberPage({
     canSeeLedger ? listSavingsTransactions(id) : [],
   ]);
   const canAdjust = user.permissions.has("ledger.adjust");
+  const memberLogin = hasLogin && user.permissions.has("user.manage") ? await getUserByMember(id) : null;
   const canSeeLoans = user.permissions.has("loan.manage") || user.permissions.has("loan.approve");
   const loanApps = canSeeLoans ? await listApplications({ memberId: id }) : [];
   const owedByApp = new Map((canSeeLoans ? await loansForMember(id) : []).map((l) => [l.applicationId, l]));
@@ -127,6 +128,9 @@ export default async function MemberPage({
               {hasLogin ? (
                 <p className="text-sm text-slate-600">
                   This member can sign in with <span className="font-mono">{member.memberNo}</span>.
+                  {memberLogin && (
+                    <Link href={`/users/${memberLogin.id}`} className="mt-1 block text-brand-700 hover:underline">Reset password or deactivate →</Link>
+                  )}
                 </p>
               ) : (
                 <LoginForm action={createLoginAction.bind(null, id)} />

@@ -55,6 +55,8 @@ the ledger schema, the bank-file import logic, migration plan and data problems 
 6. **Reports — done:** savings (any period, by member and by month), loans (paid out, repaid, owed,
    arrears; per scheme), total balances (savings and loans separate, net for records); Excel export.
    **Member statement — done:** any period, on screen and as PDF (members and staff).
+**Users and bulk upload — done:** Users screen (staff logins, roles, deactivate, password reset with
+   lockout guards) and member upload from an Excel template with review before adding.
 7. Historical migration from the workbooks.
 8. Hardening, backups, UAT, go-live.
 

@@ -30,7 +30,10 @@ export default async function MembersPage({
         subtitle={`${counts.active ?? 0} active · ${counts.suspended ?? 0} suspended · ${counts.exited ?? 0} exited`}
         actions={
           user.permissions.has("member.manage") && (
-            <Link href="/members/new" className="btn-primary">Add member</Link>
+            <>
+              <Link href="/members/import" className="btn-secondary">Upload from Excel</Link>
+              <Link href="/members/new" className="btn-primary">Add member</Link>
+            </>
           )
         }
       />

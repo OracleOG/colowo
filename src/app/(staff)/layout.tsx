@@ -14,6 +14,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
     { href: "/loans", label: "Loans", show: user.permissions.has("loan.manage") || user.permissions.has("loan.approve") },
     { href: "/earnings", label: "Earnings payout", show: user.permissions.has("interest.run") || user.permissions.has("interest.post") },
     { href: "/reports", label: "Reports", show: user.permissions.has("report.view") },
+    { href: "/users", label: "Users", show: user.permissions.has("user.manage") },
     { href: "/audit", label: "Audit log", show: user.permissions.has("audit.view") },
   ].filter((n) => n.show);
 

@@ -64,6 +64,13 @@
       "when": 1795894568507,
       "tag": "0008_statements_and_dividends",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796700149169,
+      "tag": "0009_member_import",
+      "breakpoints": true
     }
   ]
 }
